@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Letter Market — Buy Low, Spell High</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: #14213d; color: #f4f1e8; min-height: 100vh; display: flex; justify-content: center; padding: 20px; }
+  #app { max-width: 640px; width: 100%; }
+  header { text-align: center; margin-bottom: 14px; }
+  h1 { font-size: 42px; letter-spacing: 2px; color: #fca311; }
+  header p { color: #c9c4b4; font-style: italic; margin-top: 4px; }
+  .stats { display: flex; gap: 10px; margin-bottom: 14px; }
+  .stat { flex: 1; background: #1e325c; border-radius: 10px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 28px; color: #fca311; }
+  .stat span { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #c9c4b4; }
+  .panel { background: #1e325c; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .panel h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: #fca311; margin-bottom: 10px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 8px; min-height: 56px; }
+  .tile { width: 52px; height: 52px; background: #f4f1e8; color: #14213d; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; border-bottom: 4px solid #b9b2a0; font-weight: bold; }
+  .tile .ch { font-size: 26px; line-height: 1; }
+  .tile .pt { font-size: 11px; color: #7a6a3a; }
+  .tile.used { opacity: .25; cursor: default; }
+  .tile.sel { background: #fca311; border-bottom-color: #b97a08; }
+  .tile.forsale:hover { transform: translateY(-2px); }
+  .tile .price { font-size: 12px; color: #2e7d32; font-weight: bold; }
+  #wordbox { font-size: 34px; letter-spacing: 6px; min-height: 48px; text-align: center; font-weight: bold; }
+  #wordbox .empty { color: #7d8aa5; font-size: 18px; letter-spacing: 1px; font-weight: normal; }
+  .btns { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+  button { font-family: inherit; font-size: 17px; padding: 10px 22px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+  #sell { background: #fca311; color: #14213d; }
+  #clear { background: #3a4a6b; color: #f4f1e8; }
+  #again { background: #fca311; color: #14213d; }
+  button:disabled { opacity: .4; cursor: default; }
+  #msg { text-align: center; min-height: 26px; margin-top: 10px; font-size: 16px; }
+  #msg.good { color: #8fd694; } #msg.bad { color: #ff8a80; }
+  .contract { font-size: 15px; padding: 5px 0; color: #e8e2d2; }
+  .contract.done { color: #8fd694; text-decoration: line-through; }
+  #log { font-size: 14px; color: #c9c4b4; max-height: 110px; overflow-y: auto; }
+  #log div { padding: 2px 0; border-bottom: 1px dashed #33477a; }
+  #over { text-align: center; }
+  #over h2 { font-size: 30px; color: #fca311; margin-bottom: 8px; }
+  #over p { font-size: 18px; margin: 6px 0; }
+  .hidden { display: none; }
+  .shake { animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .howto { font-size: 15px; line-height: 1.55; color: #e8e2d2; }
+  footer { text-align: center; color: #7d8aa5; font-size: 13px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>LETTER MARKET</h1>
+    <p>Buy low, spell high. Letters are stocks &mdash; words are profit.</p>
+  </header>
+  <div class="panel">
+    <h2>&#129300; How to play</h2>
+    <p class="howto">Letters are stocks, words are profit. Buy letters cheap in the market, spell a word of 3+ letters from your rack, sell it for points and coins. Prices drift every 6 seconds &mdash; a Z at 2 coins is a bargain, at 12 it is not. Click letters to build, Enter to sell, Backspace to undo. You have 90 seconds; then the market closes.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="time">90</b><span>seconds</span></div>
+    <div class="stat"><b id="score">0</b><span>score</span></div>
+    <div class="stat"><b id="coins">30</b><span>coins</span></div>
+    <div class="stat"><b id="words">0</b><span>words sold</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>&#128200; The Market &mdash; prices change every 6 seconds</h2>
+    <div class="tiles" id="market"></div>
+  </div>
+
+  <div class="panel">
+    <h2>&#127136; Your Rack &mdash; click letters to spell</h2>
+    <div class="tiles" id="rack"></div>
+    <div id="wordbox"><span class="empty">click letters to build a word</span></div>
+    <div class="btns">
+      <button id="sell">SELL WORD</button>
+      <button id="clear">CLEAR</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>&#127942; Contracts &mdash; bonus points, one time each</h2>
+    <div id="contracts"></div>
+  </div>
+
+  <div class="panel">
+    <h2>&#128203; Ledger</h2>
+    <div id="log"></div>
+  </div>
+
+  <div class="panel hidden" id="over">
+    <h2>MARKET CLOSED</h2>
+    <p id="final"></p>
+    <p id="best"></p>
+    <button id="again">PLAY AGAIN</button>
+  </div>
+
+  <footer>Letter Market &mdash; a word game about buying letters cheap and selling words dear. No sign-up, no network, just you and the market.</footer>
+</div>
+
+<script>
+"use strict";
+// Letter values, Scrabble-style.
+var VALUES = {A:1,B:3,C:3,D:2,E:1,F:4,G:2,H:4,I:1,J:8,K:5,L:1,M:3,N:1,O:1,P:3,Q:10,R:1,S:1,T:1,U:1,V:4,W:4,X:8,Y:4,Z:10};
+// Weighted bag: common letters appear more often.
+var BAG = "AAAAAAAAABBCCDDDDEEEEEEEEEEEEFFGGGHHIIIIIIIIIJKLLLLMMNNNNNNOOOOOOOOPPQRRRRRRSSSSTTTTTTUUUUVVWWXYYZ";
+var WORDS = new Set(("able about above act add age ago air also always and animal ant any ape apple are area arm art ask ate away baby back bad bag ball ban bar base bat beach bear beat bed bee been before began begin behind being bell best bet better big bird bit bite black blue boat body book both box boy break bring broad broke brook brown build bus but buy call came can cap car card care carry cat catch cause cell cent chair chance change charge check cheese chicken chief child choice choose church circle city claim class clean clear climb clock close cloth cloud club coat cold collect college colony color come cook cool copy corn corner correct cost could count country course cover cow crack craft crash crazy cream create cross crowd cry cup cut dad daily dance dark day dead deal dear death deep deer desk did die dig dinner dog doll done door dot down draw dream dress drink drive drop dry duck due during each ear early earth east easy eat edge egg eight either else end enemy enjoy enough enter even ever every exact eye face fact fail fair fall family far farm fast fat fear feed feel feet fell felt few field fight fill film final find fine finger finish fire first fish fit five fix flag flame flat flea flesh flight float flood floor flow fly fog food foot for force forest forget form forth fort found four free fresh friend from front fruit full fun game garden gas gate gave general get gift girl give glad glass goat god gold gone good got grand grape grass gray great green grew grid grin grip ground group grow guard guess gun had hair half hall hand hang happen happy hard hat have head hear heart heat heavy held help her here high hill him his hit hold hole home hope horse hot hour house how huge human hunt hurry hurt ice idea ill image inch into iron item job join joy jump just keep kept key kick kid kill kind king kiss knee knew know lab lack lady lake land lane lap large last late laugh law lay lead leaf learn least leather leave left leg lend length less let letter level lie life lift light like line link lion lip list little live load loan lock log long look lord lose loss lost lot loud love low luck made mail main make man many map mark market mass master match may mean meat meet men mere mess met might mile milk mill mind mine minute miss mix mode model modern mom money month moon more morn most mother move much mud music must nail name nation near neck need nest net never new news next nice night nine nod noise none noon nor north nose not note now number nut oak off offer often oil old once one only open order other our out over own pace pack page paid pain pair pale pan paper park part pass past path pay peace peak pen per pet pick pie piece pig pin pine pink pipe pit place plain plan plane plant plate play please plot plug plus poem poet point pole pond pool poor pop port pose post pot pound pour pow power press pretty price pride prime print prior prize pro proof proud prove pull pump pure push put quick quiet quit quite quiz race rain raise ran range rank rap rare rat rate raw ray reach read ready real realm reap rear reason rebel recall red reed reef reel refer reform regard region regret reign rein relax relay relief rely remain remark remedy remind remote remove rent repair repeat reply report rest result retire return reveal review rice rich ride right ring riot rise risk river road roam roar rock rod role roll roof room root rope rose rough round route row royal rub rude rug rule run rural rush rust sad safe sail sale salt same sand sane sang sap sat save say scale scan scar scare scene scent school scope score sea seal search seat second see seed seek seem seen self sell send sense sent set seven sew shade shake shall shame shape share sharp she sheep sheet shelf shell shift shine ship shirt shock shoe shoot shop shore short shot should shout show shut shy sick side sigh sign silk sill silly silver sim sin sing sink sir sit site six size ski skill skin skirt sky slab slam slap sled sleep slice slide slim slip slope slow small smart smell smile smoke smooth snack snail snake snap snow soap sock soft soil sold sole solid solve some son song soon sore sort soul soup sour south space span spare spark speak spear speed spell spend spin split spoke sport spot spray spread spring square stage stair stand star start state stay steak steal steam steel steep steer stem step stick still sting stir stock stone stood stop store storm story stove strain strange strap straw stream street stress stretch strict strike string strip stroke strong stuck study stuff style such suck sudden suffer sugar suit sum sun super sure surf surge swear sweat sweep sweet swell swift swim swing switch sword table tail take tale talk tall tank tap tape target task taste tax tea teach team tear tell ten tend tent term test text than thank that the their them then there these they thick thin thing think third this those though thought three throat through throw thumb thus tick tide tie tight tile till time tin tiny tip tire title today toe told toll tone too took tool tooth top tore torn toss total touch tough tour towel tower town toy trace track trade trail train trap trash travel tray tread treat tree trend trial tribe trick tried trim trip troop true trunk trust truth try tube tuck tug tune turn tutor twice twin two type ugly under unit until upon upper upset urban urge use used usual valid value van vast verb very via view visit vital vivid vocal voice vote wage wait wake walk wall want war warm warn wash waste watch water wave way weak wear web wed week well went were west wet what wheel when where which while white who whole why wide wife wild will win wind wine wing wink winner winter wipe wire wise wish with within without wolf woman wonder wood wool word work world worm worn worry worth would wound wrap wrist write wrong yard year yell yes yet yield you young your zero zone zoo").split(" "));
+
+var CONTRACTS = [
+  { id: "long",  text: "Spell a 5+ letter word",        bonus: 30, test: function(w){ return w.length >= 5; } },
+  { id: "rare",  text: "Spell a word with Q, Z, X or J", bonus: 25, test: function(w){ return /[QZXJ]/.test(w); } },
+  { id: "three", text: "Sell 3 words in total",         bonus: 20, test: function(){ return state.wordsSold >= 3; } }
+];
+
+var state;
+function freshState() {
+  return { time: 90, score: 0, coins: 30, wordsSold: 0, rack: [], market: [],
+           current: [], best: "", bestPts: 0, over: false, doneContracts: {} };
+}
+function drawLetter() { return BAG[Math.floor(Math.random() * BAG.length)]; }
+function fillRack() { while (state.rack.length < 7) state.rack.push(drawLetter()); }
+function fillMarket() {
+  while (state.market.length < 6) {
+    var ch = drawLetter();
+    state.market.push({ ch: ch, price: 1 + Math.floor(Math.random() * 9) });
+  }
+}
+function jitterMarket() {
+  state.market.forEach(function(m) {
+    m.price = Math.max(1, Math.min(12, m.price + (Math.floor(Math.random() * 5) - 2)));
+  });
+  render();
+}
+function el(id) { return document.getElementById(id); }
+function msg(text, cls) { var m = el("msg"); m.textContent = text; m.className = cls || ""; }
+function log(text) {
+  var d = document.createElement("div"); d.textContent = text;
+  var l = el("log"); l.prepend(d);
+  while (l.children.length > 8) l.removeChild(l.lastChild);
+}
+function tileHTML(ch, sub) {
+  return '<div class="ch">' + ch + '</div><div class="pt">' + sub + '</div>';
+}
+function render() {
+  el("time").textContent = state.time;
+  el("score").textContent = state.score;
+  el("coins").textContent = state.coins;
+  el("words").textContent = state.wordsSold;
+  var rack = el("rack"); rack.innerHTML = "";
+  state.rack.forEach(function(ch, i) {
+    var t = document.createElement("div");
+    t.className = "tile" + (state.current.indexOf(i) >= 0 ? " sel" : "");
+    t.innerHTML = tileHTML(ch, VALUES[ch] + " pt");
+    t.onclick = function() { toggleRack(i); };
+    rack.appendChild(t);
+  });
+  var mk = el("market"); mk.innerHTML = "";
+  state.market.forEach(function(m, i) {
+    var t = document.createElement("div");
+    t.className = "tile forsale";
+    t.innerHTML = tileHTML(m.ch, "") + '<div class="price">' + m.price + 'c</div>';
+    t.title = "Buy " + m.ch + " for " + m.price + " coins";
+    t.onclick = function() { buyLetter(i); };
+    mk.appendChild(t);
+  });
+  var wb = el("wordbox");
+  wb.innerHTML = state.current.length
+    ? state.current.map(function(i){ return state.rack[i]; }).join("")
+    : '<span class="empty">click letters to build a word</span>';
+  var c = el("contracts"); c.innerHTML = "";
+  CONTRACTS.forEach(function(ct) {
+    var d = document.createElement("div");
+    d.className = "contract" + (state.doneContracts[ct.id] ? " done" : "");
+    d.textContent = (state.doneContracts[ct.id] ? "\u2713 " : "\u25CB ") + ct.text + "  (+" + ct.bonus + ")";
+    c.appendChild(d);
+  });
+}
+function toggleRack(i) {
+  if (state.over) return;
+  var p = state.current.indexOf(i);
+  if (p >= 0) state.current.splice(p, 1); else state.current.push(i);
+  render();
+}
+function buyLetter(i) {
+  if (state.over) return;
+  var m = state.market[i];
+  if (state.coins < m.price) { msg("Not enough coins for " + m.ch + " (" + m.price + "c).", "bad"); return; }
+  if (state.rack.length >= 10) { msg("Rack is full (10). Sell a word first.", "bad"); return; }
+  state.coins -= m.price;
+  state.rack.push(m.ch);
+  state.market.splice(i, 1);
+  state.market.push({ ch: drawLetter(), price: 1 + Math.floor(Math.random() * 9) });
+  msg("Bought " + m.ch + " for " + m.price + " coins.", "good");
+  log("Bought " + m.ch + " for " + m.price + "c");
+  render();
+}
+function sellWord() {
+  if (state.over) return;
+  if (state.current.length < 3) { msg("Words need at least 3 letters.", "bad"); return; }
+  var w = state.current.map(function(i){ return state.rack[i]; }).join("");
+  if (!WORDS.has(w.toLowerCase())) {
+    msg("\u201C" + w + "\u201D is not in the dictionary. Try another.", "bad");
+    var wb = el("wordbox"); wb.classList.remove("shake"); void wb.offsetWidth; wb.classList.add("shake");
+    return;
+  }
+  var pts = 0;
+  for (var k = 0; k < w.length; k++) pts += VALUES[w[k]];
+  if (w.length >= 5) pts += (w.length - 4) * 5; // length bonus
+  state.score += pts;
+  state.coins += pts;
+  state.wordsSold++;
+  if (pts > state.bestPts) { state.bestPts = pts; state.best = w; }
+  // Remove used tiles, highest index first.
+  state.current.sort(function(a, b){ return b - a; }).forEach(function(i){ state.rack.splice(i, 1); });
+  state.current = [];
+  fillRack();
+  var extra = "";
+  CONTRACTS.forEach(function(ct) {
+    if (!state.doneContracts[ct.id] && ct.test(w)) {
+      state.doneContracts[ct.id] = true;
+      state.score += ct.bonus; state.coins += ct.bonus;
+      extra += " Contract done: " + ct.text + " (+" + ct.bonus + ")!";
+    }
+  });
+  msg("Sold \u201C" + w + "\u201D for " + pts + " points!" + extra, "good");
+  log("Sold " + w + " +" + pts + " pts");
+  render();
+}
+function endGame() {
+  state.over = true;
+  el("over").classList.remove("hidden");
+  el("final").textContent = "Final score: " + state.score + "  \u2022  Words sold: " + state.wordsSold;
+  el("best").textContent = state.best ? "Best word: " + state.best + " (" + state.bestPts + " pts)" : "No words sold — the market waits for no one.";
+  el("sell").disabled = true; el("clear").disabled = true;
+}
+function start() {
+  state = freshState();
+  fillRack(); fillMarket();
+  el("over").classList.add("hidden");
+  el("sell").disabled = false; el("clear").disabled = false;
+  el("log").innerHTML = "";
+  msg("The market is open! Spell a word to start earning.", "good");
+  render();
+  clearInterval(window._lt); clearInterval(window._mt);
+  window._lt = setInterval(function() {
+    state.time--;
+    el("time").textContent = state.time;
+    if (state.time <= 0) { clearInterval(window._lt); clearInterval(window._mt); endGame(); }
+  }, 1000);
+  window._mt = setInterval(function() { if (!state.over) jitterMarket(); }, 6000);
+}
+el("sell").onclick = sellWord;
+el("clear").onclick = function() { state.current = []; render(); };
+el("again").onclick = start;
+document.addEventListener("keydown", function(e) {
+  if (state.over) return;
+  if (e.key === "Enter") sellWord();
+  if (e.key === "Backspace") { state.current.pop(); render(); }
+});
+start();
+</script>
+</body>
+</html>
